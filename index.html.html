@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#101B2D" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Pace Track" />
+  <title>Pace Track — Run • Walk • Live Better</title>
+
+  <!-- Dynamic Favicon, Apple Touch Icon & PWA Manifest (populated by JS on startup) -->
+  <link id="appFavicon" rel="icon" type="image/svg+xml" href="" />
+  <link id="appleTouchIcon" rel="apple-touch-icon" href="" />
+  <link id="pwaManifest" rel="manifest" href="" />
+
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,700;1,800;1,900&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Leaflet CSS & JS (OpenStreetMap) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <style>
+    /* =========================================================================
+       PACE TRACK DESIGN SYSTEM & THEME TOKENS
+       ========================================================================= */
+    :root {
+      --pt-lime: #B7F531;
+      --pt-navy: #101B2D;
+      --pt-icon-bg: #040C1B;
+      --pt-orange: #FF7A30;
+      --pt-grey: #8792A2;
+
+      /* Dark Mode (Default) */
+      --bg-app: #101B2D;
+      --bg-surface: #16243B;
+      --bg-elevated: #1D2D47;
+      --text-primary: #FFFFFF;
+      --text-secondary: #8792A2;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --brand-accent-text: #B7F531;
+      --nav-bg: rgba(16, 27, 45, 0.96);
+    }
+
+    html[data-theme="light"] {
+      --bg-app: #F4F6F9;
+      --bg-surface: #FFFFFF;
+      --bg-elevated: #EDF1F6;
+      --text-primary: #101B2D;
+      --text-secondary: #5E6A7D;
+      --border-subtle: rgba(16, 27, 45, 0.09);
+      --brand-accent-text: #4F7D00;
+      --nav-bg: rgba(255, 255, 255, 0.96);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #060C16;
+      color: var(--text-primary);
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+
+    .app-shell {
+      width: 100%;
+      max-width: 430px;
+      min-height: 100vh;
+      max-height: 100vh;
+      background-color: var(--bg-app);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 0 60px rgba(0, 0, 0, 0.7);
+    }
+
+    @media (min-width: 500px) {
+      body { padding: 16px 0; align-items: center; }
+      .app-shell {
+        min-height: calc(100vh - 32px);
+        max-height: 900px;
+        border-radius: 36px;
+        border: 4px solid #1E2C42;
+      }
+    }
+
+    .surface-card { background-color: var(--bg-surface); border: 1px solid var(--border-subtle); color: var(--text-primary); }
+    .surface-elevated { background-color: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-primary); }
+    .text-muted { color: var(--text-secondary); }
+    .text-accent { color: var(--brand-accent-text); }
+    .nav-bar-glass { background-color: var(--nav-bg); backdrop-filter: blur(14px); border-top: 1px solid var(--border-subtle); }
+
+    .scroll-area { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
+    .scroll-area::-webkit-scrollbar { width: 0; height: 0; }
+
+    @keyframes iconPulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(183, 245, 49, 0.35), 0 18px 40px rgba(0, 0, 0, 0.5); }
+      50% { transform: scale(1.035); box-shadow: 0 0 0 16px rgba(183, 245, 49, 0), 0 22px 46px rgba(0, 0, 0, 0.6); }
+    }
+    @keyframes loadFill { from { width: 0%; } to { width: 100%; } }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+    .animate-icon-pulse { animation: iconPulse 2s ease-in-out infinite; }
+    .animate-load-bar { animation: loadFill 1.8s ease-out forwards; }
+    .animate-fade-up { animation: fadeUp 0.3s ease-out forwards; }
+
+    /* Profile Frames */
+    .frame-bronze { box-shadow: 0 0 0 3px #CD7F32, 0 0 14px rgba(205, 127, 50, 0.45); }
+    .frame-lime { box-shadow: 0 0 0 3px #B7F531, 0 0 18px rgba(183, 245, 49, 0.55); }
+    .frame-orange { box-shadow: 0 0 0 3px #FF7A30, 0 0 18px rgba(255, 122, 48, 0.55); }
+    .frame-gold { box-shadow: 0 0 0 3px #FFD700, 0 0 22px rgba(255, 215, 0, 0.6); }
+
+    .leaflet-container { background: #101B2D; font-family: 'Inter', sans-serif; }
+    .leaflet-control-attribution { font-size: 8px !important; opacity: 0.5; }
+  </style>
+</head>
+<body>
+  <div class="app-shell" id="app-shell">
+
+    <!-- ==================== VIEW 1: SPLASH SCREEN ==================== -->
+    <div id="view-splash" class="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#040C1B] text-white cursor-pointer select-none overflow-hidden transition-opacity duration-300">
+      <div class="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(183,245,49,0.14)_0%,rgba(4,12,27,0)_62%)] pointer-events-none"></div>
+
+      <!-- Official New Runner App Icon with Lime Glow Ring -->
+      <div id="splash-icon-wrap" class="relative z-10 h-32 w-32 rounded-[28px] overflow-hidden border border-[#B7F531]/40 animate-icon-pulse"></div>
+
+      <div class="relative z-10 mt-6 flex flex-col items-center leading-none">
+        <span class="text-4xl font-black italic tracking-tight text-white">Pace<span class="text-[#B7F531]">Track</span></span>
+        <p class="mt-2.5 text-[11px] font-extrabold tracking-[0.26em] text-white/90 uppercase">
+          RUN <span class="text-[#B7F531] mx-1">•</span> WALK <span class="text-[#B7F531] mx-1">•</span> LIVE BETTER
+        </p>
+      </div>
+
+      <div class="relative z-10 mt-8 w-44 h-1.5 rounded-full bg-white/10 overflow-hidden">
+        <div class="h-full rounded-full bg-[#B7F531] animate-load-bar"></div>
+      </div>
+
+      <p class="absolute bottom-7 text-[10px] font-bold tracking-widest uppercase text-[#8792A2]">Tap anywhere to skip</p>
+    </div>
+
+    <!-- ==================== VIEW 2: 3-SLIDE ONBOARDING CAROUSEL ==================== -->
+    <section id="view-onboarding" class="hidden absolute inset-0 z-40 flex flex-col bg-[#101B2D] text-white overflow-hidden select-none">
+      <!-- Top Bar: Compact Official Icon + Wordmark + Skip -->
+      <div class="absolute top-0 left-0 right-0 z-30 flex items-center justify-between px-5 pt-5">
+        <div class="flex items-center gap-2">
+          <div id="onboard-logo-icon" class="h-9 w-9 rounded-xl overflow-hidden border border-white/15 shadow-lg"></div>
+          <span class="text-lg font-black italic tracking-tight text-white">Pace<span class="text-[#B7F531]">Track</span></span>
+        </div>
+        <button id="btn-onboard-skip" type="button" class="rounded-full bg-[#040C1B]/60 border border-white/20 px-3.5 py-1.5 text-xs font-bold text-white backdrop-blur-md active:scale-95 transition">
+          Skip
+        </button>
+      </div>
+
+      <!-- Top Electric Lime Curved Swoosh -->
+      <svg class="absolute top-0 right-0 w-64 h-36 pointer-events-none z-10 opacity-90" viewBox="0 0 260 140" fill="none">
+        <path d="M90 -10 C 150 60, 210 75, 270 55 L 270 -10 Z" fill="#B7F531" opacity="0.22"/>
+        <path d="M125 -10 C 175 45, 225 60, 270 42" stroke="#B7F531" stroke-width="3.5" stroke-linecap="round"/>
+      </svg>
+
+      <!-- Slides Track -->
+      <div id="onboard-track" class="flex h-full w-[300%] transition-transform duration-500 ease-out">
+        <!-- Slide 1 -->
+        <div class="relative flex h-full w-1/3 flex-col justify-end px-6 pb-36 overflow-hidden bg-gradient-to-br from-[#0F2C59] via-[#101B2D] to-[#040C1B]">
+          <svg class="absolute top-28 left-1/2 -translate-x-1/2 w-64 h-64 opacity-95" viewBox="0 0 240 240" fill="none">
+            <circle cx="120" cy="120" r="96" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="16"/>
+            <circle cx="120" cy="120" r="96" stroke="#B7F531" stroke-width="16" stroke-linecap="round" stroke-dasharray="603" stroke-dashoffset="160" transform="rotate(-90 120 120)"/>
+            <text x="120" y="114" text-anchor="middle" fill="#FFFFFF" font-size="38" font-weight="900" font-family="Inter">7,420</text>
+            <text x="120" y="140" text-anchor="middle" fill="#B7F531" font-size="13" font-weight="800" letter-spacing="2" font-family="Inter">STEPS TODAY</text>
+          </svg>
+          <div class="relative z-10 space-y-2.5">
+            <h1 class="text-[40px] font-black italic leading-[1.03] tracking-tight text-white">
+              Every<br/>Step Is<br/>
+              <span class="text-[#B7F531]">Victory</span>
+            </h1>
+            <p class="text-sm font-medium text-white/85">Track your daily steps, live GPS routes, pace, and calories in one crisp app.</p>
+          </div>
+        </div>
+
+        <!-- Slide 2 -->
+        <div class="relative flex h-full w-1/3 flex-col justify-end px-6 pb-36 overflow-hidden bg-gradient-to-br from-[#1B263B] via-[#101B2D] to-[#040C1B]">
+          <div class="absolute top-32 left-1/2 -translate-x-1/2 w-72 space-y-3">
+            <div class="rounded-2xl bg-[#16243B]/90 border border-[#FF7A30]/40 p-4 flex items-center justify-between shadow-xl">
+              <div class="flex items-center gap-3">
+                <span class="text-3xl">🔥</span>
+                <div>
+                  <p class="text-xs font-bold text-[#8792A2]">ACTIVE STREAK</p>
+                  <p class="text-xl font-black text-white">12 Days Strong</p>
+                </div>
+              </div>
+              <span class="rounded-full bg-[#FF7A30] px-2.5 py-1 text-[10px] font-black text-white">+100 XP</span>
+            </div>
+            <div class="rounded-2xl bg-[#16243B]/90 border border-[#B7F531]/40 p-4 shadow-xl">
+              <div class="flex justify-between text-xs font-extrabold mb-2">
+                <span class="text-[#B7F531]">LEVEL 5 • PACE LEGEND</span>
+                <span class="text-white/80">160 / 200 XP</span>
+              </div>
+              <div class="h-2.5 rounded-full bg-black/30 overflow-hidden">
+                <div class="h-full w-4/5 rounded-full bg-[#B7F531]"></div>
+              </div>
+            </div>
+          </div>
+          <div class="relative z-10 space-y-2.5">
+            <h1 class="text-[40px] font-black italic leading-[1.03] tracking-tight text-white">
+              Level Up<br/>Every<br/>
+              <span class="text-[#B7F531]">Workout</span>
+            </h1>
+            <p class="text-sm font-medium text-white/85">Earn XP, keep streaks alive, unlock profile frames, and collect badges.</p>
+          </div>
+        </div>
+
+        <!-- Slide 3 -->
+        <div class="relative flex h-full w-1/3 flex-col justify-end px-6 pb-36 overflow-hidden bg-gradient-to-br from-[#0B2239] via-[#101B2D] to-[#040C1B]">
+          <div class="absolute top-32 left-1/2 -translate-x-1/2 w-72 space-y-2.5">
+            <div class="rounded-2xl bg-[#16243B]/90 border border-[#B7F531]/50 px-4 py-3 flex items-center justify-between">
+              <div class="flex items-center gap-3"><span class="text-sm font-black text-[#FF7A30]">#1</span><span class="text-sm font-bold">Tunde A.</span></div>
+              <span class="text-xs font-black text-[#B7F531]">42.8 km</span>
+            </div>
+            <div class="rounded-2xl bg-[#16243B]/90 border border-white/10 px-4 py-3 flex items-center justify-between">
+              <div class="flex items-center gap-3"><span class="text-sm font-black text-[#8792A2]">#2</span><span class="text-sm font-bold">Amaka O.</span></div>
+              <span class="text-xs font-black text-white">38.1 km</span>
+            </div>
+            <div class="rounded-2xl bg-[#16243B]/90 border border-white/10 px-4 py-3 flex items-center justify-between">
+              <div class="flex items-center gap-3"><span class="text-sm font-black text-[#8792A2]">#3</span><span class="text-sm font-bold">You</span></div>
+              <span class="text-xs font-black text-[#FF7A30]">34.5 km</span>
+            </div>
+          </div>
+          <div class="relative z-10 space-y-2.5">
+            <h1 class="text-[40px] font-black italic leading-[1.03] tracking-tight text-white">
+              Compete<br/>With<br/>
+              <span class="text-[#B7F531]">Friends</span>
+            </h1>
+            <p class="text-sm font-medium text-white/85">Join group challenges, virtual races, give kudos, and climb leaderboards.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Fixed Bottom Controls -->
+      <div class="absolute bottom-0 left-0 right-0 z-20 px-6 pb-7 pt-4 bg-gradient-to-t from-[#040C1B] via-[#040C1B]/95 to-transparent">
+        <button id="btn-onboard-next" type="button"
+          class="flex w-full items-center justify-center gap-2 rounded-full bg-[#B7F531] py-3.5 text-sm font-extrabold text-[#101B2D] shadow-lg shadow-[#B7F531]/25 active:scale-[0.98] transition">
+          <span id="onboard-btn-label">Next</span> <span>→</span>
+        </button>
+        <p class="mt-3 text-center text-xs font-medium text-white/80">
+          Already have an account?
+          <button id="btn-onboard-login" type="button" class="font-extrabold text-[#B7F531] hover:underline ml-1">Log in</button>
+        </p>
+        <div class="mt-4 flex items-center justify-center gap-2.5">
+          <button data-slide="0" type="button" class="onboard-dot h-2 w-6 rounded-full bg-[#B7F531] transition-all"></button>
+          <button data-slide="1" type="button" class="onboard-dot h-2 w-2 rounded-full bg-[#8792A2]/60 transition-all"></button>
+          <button data-slide="2" type="button" class="onboard-dot h-2 w-2 rounded-full bg-[#8792A2]/60 transition-all"></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: AUTH ENTRY (GOOGLE + EMAIL ONLY — NO FACEBOOK) ==================== -->
+    <section id="view-auth-entry" class="hidden absolute inset-0 z-35 flex flex-col justify-between bg-gradient-to-b from-[#040C1B] via-[#101B2D] to-[#040C1B] text-white overflow-hidden px-6 pt-12 pb-8">
+      <div class="relative z-10 flex flex-col items-center text-center mt-4">
+        <div id="entry-logo-icon" class="h-24 w-24 rounded-[22px] overflow-hidden border border-[#B7F531]/35 shadow-2xl shadow-[#B7F531]/15"></div>
+        <h1 class="mt-4 text-4xl font-black italic tracking-tight text-white">Pace<span class="text-[#B7F531]">Track</span></h1>
+        <p class="mt-1.5 text-xs font-bold tracking-[0.2em] uppercase text-[#8792A2]">Run • Walk • Live Better</p>
+      </div>
+
+      <div class="relative z-10 space-y-4">
+        <div class="text-center mb-2">
+          <h2 class="text-2xl font-black italic">Track Your Steps,<br/>Reach Your <span class="text-[#B7F531]">Goals</span></h2>
+        </div>
+
+        <div id="entry-notice" class="hidden rounded-xl bg-amber-500/20 border border-amber-400/40 px-3.5 py-2.5 text-xs font-medium text-amber-100 leading-snug"></div>
+
+        <!-- Primary: Sign in with Google -->
+        <button id="btn-google-signin" type="button"
+          class="flex w-full items-center justify-center gap-2.5 rounded-full bg-[#B7F531] py-3.5 text-sm font-extrabold text-[#101B2D] shadow-lg shadow-[#B7F531]/20 active:scale-[0.98] transition">
+          <span class="flex h-5 w-5 items-center justify-center rounded-full bg-white shadow-sm">
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24">
+              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/>
+              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+            </svg>
+          </span>
+          Sign in with Google
+        </button>
+
+        <div class="flex items-center gap-3">
+          <div class="h-px flex-1 bg-white/15"></div>
+          <span class="text-xs font-semibold text-white/60">or</span>
+          <div class="h-px flex-1 bg-white/15"></div>
+        </div>
+
+        <!-- Secondary: Create account with email -->
+        <button id="btn-entry-email-signup" type="button"
+          class="flex w-full items-center justify-center rounded-full border border-white/50 bg-white/5 py-3.5 text-sm font-bold text-white hover:bg-white/10 active:scale-[0.98] transition">
+          Create new account with email
+        </button>
+
+        <p class="pt-1 text-center text-xs font-medium text-white/80">
+          Already have an account?
+          <button id="btn-entry-login" type="button" class="font-extrabold text-[#B7F531] hover:underline ml-1">Log in</button>
+        </p>
+
+        <div class="text-center">
+          <button id="btn-guest-mode" type="button" class="text-[11px] font-semibold text-[#8792A2] underline underline-offset-2 hover:text-white transition">
+            Preview app as Guest
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: EMAIL AUTH (LOG IN / SIGN UP) ==================== -->
+    <section id="view-auth-email" class="hidden absolute inset-0 z-38 flex flex-col bg-[#101B2D] text-white px-6 pt-8 pb-8 overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <button id="btn-email-back" type="button" class="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white active:scale-95 transition" aria-label="Back">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        </button>
+        <div id="email-logo-icon" class="h-10 w-10 rounded-xl overflow-hidden border border-[#B7F531]/30 shadow-md"></div>
+        <div class="w-10"></div>
+      </div>
+
+      <div class="mt-6">
+        <h2 id="auth-form-title" class="text-3xl font-black italic tracking-tight">Welcome Back</h2>
+        <p id="auth-form-sub" class="mt-1 text-sm text-[#8792A2]">Sign in to sync your steps, routes, and streaks.</p>
+      </div>
+
+      <div class="mt-5 grid grid-cols-2 rounded-2xl bg-[#16243B] p-1 border border-white/10">
+        <button id="tab-mode-login" type="button" class="rounded-xl bg-[#B7F531] py-2.5 text-xs font-extrabold text-[#101B2D] transition">Log In</button>
+        <button id="tab-mode-signup" type="button" class="rounded-xl py-2.5 text-xs font-extrabold text-[#8792A2] transition">Create Account</button>
+      </div>
+
+      <div id="auth-error-msg" class="hidden mt-4 rounded-xl bg-red-500/20 border border-red-400/40 px-3.5 py-2.5 text-xs font-semibold text-red-200"></div>
+
+      <form id="auth-email-form" class="mt-5 space-y-4">
+        <div id="field-fullname-wrap" class="hidden">
+          <label class="block text-xs font-bold text-[#8792A2] mb-1.5">Full Name</label>
+          <input id="input-fullname" type="text" placeholder="e.g. Tunde Adeyemi"
+            class="w-full rounded-xl bg-[#16243B] border border-white/15 px-4 py-3 text-sm text-white placeholder-[#8792A2]/70 focus:outline-none focus:border-[#B7F531]" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-[#8792A2] mb-1.5">Email Address</label>
+          <input id="input-email" type="email" required placeholder="you@example.com"
+            class="w-full rounded-xl bg-[#16243B] border border-white/15 px-4 py-3 text-sm text-white placeholder-[#8792A2]/70 focus:outline-none focus:border-[#B7F531]" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-[#8792A2] mb-1.5">Password</label>
+          <div class="relative">
+            <input id="input-password" type="password" required minlength="6" placeholder="Min. 6 characters"
+              class="w-full rounded-xl bg-[#16243B] border border-white/15 px-4 py-3 pr-12 text-sm text-white placeholder-[#8792A2]/70 focus:outline-none focus:border-[#B7F531]" />
+            <!-- Working Show/Hide Password Eye Toggle -->
+            <button id="btn-toggle-pw" type="button" aria-label="Show password"
+              class="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#8792A2] hover:text-[#B7F531] transition">
+              <svg id="icon-eye-open" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              <svg id="icon-eye-closed" class="hidden h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <button id="btn-auth-submit" type="submit"
+          class="w-full rounded-full bg-[#B7F531] py-3.5 text-sm font-extrabold text-[#101B2D] shadow-lg shadow-[#B7F531]/20 active:scale-[0.98] transition">
+          Log In
+        </button>
+      </form>
+    </section>
+
+    <!-- ==================== VIEW 5: MAIN 5-TAB APP ==================== -->
+    <div id="view-main" class="hidden flex h-full flex-col">
+
+      <!-- Sticky Header with Official 34x34 Runner Icon -->
+      <header class="z-20 flex items-center justify-between px-4 py-3 border-b" style="background-color: var(--bg-app); border-color: var(--border-subtle);">
+        <div class="flex items-center gap-2">
+          <div id="hdr-logo-icon" class="h-[34px] w-[34px] rounded-[9px] overflow-hidden border border-white/10 shadow-sm"></div>
+          <span class="text-lg font-black italic tracking-tight">Pace<span class="text-accent">Track</span></span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span id="hdr-streak" class="flex items-center gap-1 rounded-full bg-[#FF7A30]/15 border border-[#FF7A30]/35 px-2.5 py-1 text-[11px] font-extrabold text-[#FF7A30]">🔥 <span>1</span></span>
+          <span id="hdr-level" class="rounded-full bg-[#B7F531]/15 border border-[#B7F531]/40 px-2.5 py-1 text-[11px] font-extrabold text-accent">Lv.1</span>
+          <button id="btn-theme-toggle" type="button" aria-label="Toggle Light/Dark Mode" class="flex h-8 w-8 items-center justify-center rounded-full surface-elevated text-sm active:scale-90 transition">🌙</button>
+        </div>
+      </header>
+
+      <div id="sync-banner" class="hidden px-4 py-1 text-[10px] font-semibold text-center bg-[#B7F531]/15 text-accent"></div>
+
+      <!-- Main Scrollable Content -->
+      <main class="scroll-area flex-1 px-4 pt-4 pb-24 space-y-4">
+
+        <!-- TAB 1: HOME -->
+        <section id="tab-home" class="space-y-4 animate-fade-up">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs font-semibold text-muted" id="home-date-label">Today</p>
+              <h2 class="text-xl font-black tracking-tight" id="home-greeting">Hey, Athlete! 👋</h2>
+            </div>
+            <button id="btn-home-avatar" type="button" class="flex h-11 w-11 items-center justify-center rounded-full bg-[#1D2D47] font-black text-sm text-[#B7F531] frame-lime">PT</button>
+          </div>
+
+          <!-- XP & Level Card -->
+          <div class="surface-card rounded-2xl p-4">
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex items-center gap-2">
+                <span class="rounded-lg bg-[#B7F531] px-2 py-0.5 text-[11px] font-black text-[#101B2D]" id="home-lv-badge">LEVEL 1</span>
+                <span class="text-xs font-bold" id="home-lv-title">Rookie Strider</span>
+              </div>
+              <span class="text-xs font-bold text-muted"><span id="home-xp-cur" class="text-accent">0</span> / <span id="home-xp-next">200</span> XP</span>
+            </div>
+            <div class="h-2.5 w-full rounded-full bg-black/20 overflow-hidden">
+              <div id="home-xp-bar" class="h-full rounded-full bg-[#B7F531] transition-all duration-500" style="width:10%"></div>
+            </div>
+          </div>
+
+          <!-- Daily Steps Ring -->
+          <div class="surface-card rounded-3xl p-5 flex flex-col items-center">
+            <div class="relative h-44 w-44 flex items-center justify-center">
+              <svg class="h-full w-full -rotate-90" viewBox="0 0 180 180">
+                <circle cx="90" cy="90" r="76" stroke="currentColor" stroke-opacity="0.1" stroke-width="14" fill="none"/>
+                <circle id="steps-ring-circle" cx="90" cy="90" r="76" stroke="#B7F531" stroke-width="14" stroke-linecap="round"
+                  fill="none" stroke-dasharray="477.5" stroke-dashoffset="477.5" class="transition-all duration-500"/>
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-muted">Steps</span>
+                <span id="home-steps-val" class="text-3xl font-black tracking-tight mt-0.5">0</span>
+                <span class="text-[11px] font-semibold text-muted">of <span id="home-steps-goal">10,000</span></span>
+              </div>
+            </div>
+
+            <div class="mt-4 grid grid-cols-3 gap-2 w-full text-center">
+              <div class="surface-elevated rounded-xl py-2 px-1">
+                <p class="text-[10px] font-bold text-muted uppercase">Distance</p>
+                <p id="home-step-dist" class="text-sm font-black mt-0.5">0.00 km</p>
+              </div>
+              <div class="surface-elevated rounded-xl py-2 px-1">
+                <p class="text-[10px] font-bold text-muted uppercase">Calories</p>
+                <p id="home-step-cal" class="text-sm font-black text-[#FF7A30] mt-0.5">0 kcal</p>
+              </div>
+              <div class="surface-elevated rounded-xl py-2 px-1">
+                <p class="text-[10px] font-bold text-muted uppercase">Streak</p>
+                <p id="home-streak-val" class="text-sm font-black text-[#FF7A30] mt-0.5">1 day</p>
+              </div>
+            </div>
+
+            <div class="mt-4 grid grid-cols-2 gap-2.5 w-full">
+              <button id="btn-pedometer" type="button" class="rounded-xl surface-elevated py-2.5 text-xs font-extrabold active:scale-95 transition">📱 Start Pedometer</button>
+              <button id="btn-test-steps" type="button" class="rounded-xl bg-[#B7F531] py-2.5 text-xs font-extrabold text-[#101B2D] active:scale-95 transition">+250 Steps (Test)</button>
+            </div>
+          </div>
+
+          <!-- Quick Start -->
+          <div>
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-muted mb-2.5">Quick Start Workout</h3>
+            <div class="grid grid-cols-3 gap-2.5">
+              <button data-quick-sport="Run" type="button" class="quick-start-btn surface-card rounded-2xl p-3 flex flex-col items-center gap-1.5 hover:border-[#B7F531] active:scale-95 transition"><span class="text-2xl">🏃</span><span class="text-xs font-extrabold">Run</span></button>
+              <button data-quick-sport="Walk" type="button" class="quick-start-btn surface-card rounded-2xl p-3 flex flex-col items-center gap-1.5 hover:border-[#B7F531] active:scale-95 transition"><span class="text-2xl">🚶</span><span class="text-xs font-extrabold">Walk</span></button>
+              <button data-quick-sport="Ride" type="button" class="quick-start-btn surface-card rounded-2xl p-3 flex flex-col items-center gap-1.5 hover:border-[#B7F531] active:scale-95 transition"><span class="text-2xl">🚴</span><span class="text-xs font-extrabold">Ride</span></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: ACTIVITY -->
+        <section id="tab-activity" class="hidden space-y-4 animate-fade-up">
+          <div class="grid grid-cols-2 rounded-2xl surface-card p-1">
+            <button id="act-sub-track" type="button" class="rounded-xl bg-[#B7F531] py-2 text-xs font-extrabold text-[#101B2D]">Track Live</button>
+            <button id="act-sub-history" type="button" class="rounded-xl py-2 text-xs font-extrabold text-muted">History</button>
+          </div>
+
+          <div id="act-panel-track" class="space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex gap-1.5">
+                <button data-sport="Run" type="button" class="sport-pill rounded-full bg-[#B7F531] px-3 py-1.5 text-xs font-extrabold text-[#101B2D]">Run</button>
+                <button data-sport="Walk" type="button" class="sport-pill rounded-full surface-elevated px-3 py-1.5 text-xs font-bold text-muted">Walk</button>
+                <button data-sport="Ride" type="button" class="sport-pill rounded-full surface-elevated px-3 py-1.5 text-xs font-bold text-muted">Ride</button>
+              </div>
+              <button id="btn-demo-toggle" type="button" class="rounded-full surface-elevated px-3 py-1.5 text-[11px] font-bold text-muted">Demo: Off</button>
+            </div>
+
+            <div class="relative overflow-hidden rounded-3xl border" style="border-color: var(--border-subtle);">
+              <div id="live-map" class="h-60 w-full z-0"></div>
+              <div id="gps-badge" class="absolute top-3 left-3 z-10 rounded-full bg-[#101B2D]/85 px-2.5 py-1 text-[10px] font-bold text-[#B7F531]">GPS Ready</div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="surface-card rounded-2xl p-3 text-center">
+                <p class="text-[10px] font-bold uppercase text-muted">Distance</p>
+                <p id="live-dist" class="text-2xl font-black mt-0.5">0.00 <span class="text-xs font-bold text-muted unit-label">km</span></p>
+              </div>
+              <div class="surface-card rounded-2xl p-3 text-center">
+                <p class="text-[10px] font-bold uppercase text-muted">Duration</p>
+                <p id="live-time" class="text-2xl font-black mt-0.5">00:00</p>
+              </div>
+              <div class="surface-card rounded-2xl p-3 text-center">
+                <p class="text-[10px] font-bold uppercase text-muted">Pace</p>
+                <p id="live-pace" class="text-xl font-black text-accent mt-0.5">0:00 <span class="text-[10px] font-bold text-muted">/km</span></p>
+              </div>
+              <div class="surface-card rounded-2xl p-3 text-center">
+                <p class="text-[10px] font-bold uppercase text-muted">Calories</p>
+                <p id="live-cal" class="text-xl font-black text-[#FF7A30] mt-0.5">0 <span class="text-[10px] font-bold text-muted">kcal</span></p>
+              </div>
+            </div>
+
+            <div class="flex gap-2.5">
+              <button id="btn-trk-start" type="button" class="flex-1 rounded-full bg-[#B7F531] py-3.5 text-sm font-black text-[#101B2D] active:scale-95 transition">START</button>
+              <button id="btn-trk-pause" type="button" class="hidden flex-1 rounded-full bg-[#FF7A30] py-3.5 text-sm font-black text-white">PAUSE</button>
+              <button id="btn-trk-resume" type="button" class="hidden flex-1 rounded-full bg-[#B7F531] py-3.5 text-sm font-black text-[#101B2D]">RESUME</button>
+              <button id="btn-trk-finish" type="button" class="hidden flex-1 rounded-full surface-elevated border border-white/20 py-3.5 text-sm font-black">FINISH</button>
+            </div>
+          </div>
+
+          <div id="act-panel-history" class="hidden space-y-2.5">
+            <div id="history-list" class="space-y-2.5"></div>
+          </div>
+        </section>
+
+        <!-- TAB 3: PROGRESS -->
+        <section id="tab-progress" class="hidden space-y-4 animate-fade-up">
+          <div class="surface-card rounded-2xl p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-black">Weekly Activity</h3>
+              <div class="flex rounded-lg surface-elevated p-0.5">
+                <button id="chart-btn-steps" type="button" class="rounded-md bg-[#B7F531] px-2.5 py-1 text-[10px] font-extrabold text-[#101B2D]">Steps</button>
+                <button id="chart-btn-dist" type="button" class="rounded-md px-2.5 py-1 text-[10px] font-extrabold text-muted">Distance</button>
+              </div>
+            </div>
+            <div class="h-44 w-full"><canvas id="progress-chart"></canvas></div>
+          </div>
+
+          <div>
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-muted mb-2">Personal Records</h3>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="surface-card rounded-2xl p-3 border-t-2 border-t-[#FF7A30]"><p class="text-[10px] font-bold text-muted uppercase">Longest Run</p><p id="pr-longest" class="text-lg font-black text-[#FF7A30] mt-0.5">0.00 km</p></div>
+              <div class="surface-card rounded-2xl p-3 border-t-2 border-t-[#FF7A30]"><p class="text-[10px] font-bold text-muted uppercase">Fastest Pace</p><p id="pr-pace" class="text-lg font-black text-[#FF7A30] mt-0.5">--:-- /km</p></div>
+              <div class="surface-card rounded-2xl p-3 border-t-2 border-t-[#B7F531]"><p class="text-[10px] font-bold text-muted uppercase">Best Daily Steps</p><p id="pr-steps" class="text-lg font-black text-accent mt-0.5">0</p></div>
+              <div class="surface-card rounded-2xl p-3 border-t-2 border-t-[#B7F531]"><p class="text-[10px] font-bold text-muted uppercase">Total Distance</p><p id="pr-total" class="text-lg font-black text-accent mt-0.5">0.00 km</p></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-muted">Personal Challenges</h3>
+              <button id="btn-add-challenge" type="button" class="text-[11px] font-extrabold text-accent">+ Add Goal</button>
+            </div>
+            <div id="challenges-list" class="space-y-2.5"></div>
+          </div>
+
+          <div>
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-muted mb-2">Achievements & Badges</h3>
+            <div id="badges-grid" class="grid grid-cols-2 gap-2.5"></div>
+          </div>
+        </section>
+
+        <!-- TAB 4: COMMUNITY -->
+        <section id="tab-community" class="hidden space-y-4 animate-fade-up">
+          <div class="grid grid-cols-4 gap-1 rounded-2xl surface-card p-1">
+            <button data-com="feed" type="button" class="com-tab rounded-xl bg-[#B7F531] py-2 text-[11px] font-extrabold text-[#101B2D]">Feed</button>
+            <button data-com="board" type="button" class="com-tab rounded-xl py-2 text-[11px] font-extrabold text-muted">Board</button>
+            <button data-com="groups" type="button" class="com-tab rounded-xl py-2 text-[11px] font-extrabold text-muted">Groups</button>
+            <button data-com="friends" type="button" class="com-tab rounded-xl py-2 text-[11px] font-extrabold text-muted">Friends</button>
+          </div>
+          <div id="com-panel-feed" class="space-y-3"></div>
+          <div id="com-panel-board" class="hidden space-y-3">
+            <div class="flex gap-1.5">
+              <button data-metric="distance" type="button" class="lb-metric rounded-full bg-[#B7F531] px-3 py-1 text-[11px] font-extrabold text-[#101B2D]">Distance</button>
+              <button data-metric="steps" type="button" class="lb-metric rounded-full surface-elevated px-3 py-1 text-[11px] font-bold text-muted">Steps</button>
+              <button data-metric="days" type="button" class="lb-metric rounded-full surface-elevated px-3 py-1 text-[11px] font-bold text-muted">Active Days</button>
+            </div>
+            <div id="leaderboard-list" class="space-y-2"></div>
+          </div>
+          <div id="com-panel-groups" class="hidden space-y-3"></div>
+          <div id="com-panel-friends" class="hidden space-y-2.5"></div>
+        </section>
+
+        <!-- TAB 5: PROFILE (WITH APP ICON & PLAY STORE ASSETS) -->
+        <section id="tab-profile" class="hidden space-y-4 animate-fade-up">
+          <div class="surface-card rounded-3xl p-5 flex flex-col items-center text-center">
+            <div id="prof-avatar" class="flex h-20 w-20 items-center justify-center rounded-full bg-[#1D2D47] text-2xl font-black text-[#B7F531] frame-lime">PT</div>
+            <h2 id="prof-name" class="mt-3 text-xl font-black">Athlete</h2>
+            <p id="prof-email" class="text-xs text-muted">guest@pacetrack.app</p>
+            <span id="prof-level-pill" class="mt-2 rounded-full bg-[#B7F531]/15 px-3 py-1 text-[11px] font-extrabold text-accent">Level 1 • Rookie Strider</span>
+            <button id="btn-edit-goals" type="button" class="mt-3 rounded-full surface-elevated px-4 py-1.5 text-xs font-bold">Edit Profile & Goals</button>
+          </div>
+
+          <!-- APP ICON & PLAY STORE ASSETS CARD -->
+          <div class="surface-card rounded-2xl p-4 space-y-3.5 border border-[#B7F531]/30">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase tracking-wider text-accent">Official Branding</span>
+              <h3 class="text-sm font-black mt-0.5">App Icon & Play Store Assets</h3>
+            </div>
+
+            <!-- 3 Real Preview Masks -->
+            <div class="grid grid-cols-3 gap-3 text-center pt-1">
+              <div class="flex flex-col items-center gap-1.5">
+                <div id="preview-mask-square" class="h-16 w-16 overflow-hidden border border-white/15 shadow-md"></div>
+                <span class="text-[10px] font-bold text-muted">Play Store<br/>Square</span>
+              </div>
+              <div class="flex flex-col items-center gap-1.5">
+                <div id="preview-mask-rounded" class="h-16 w-16 rounded-2xl overflow-hidden border border-white/15 shadow-md"></div>
+                <span class="text-[10px] font-bold text-muted">Android<br/>Rounded</span>
+              </div>
+              <div class="flex flex-col items-center gap-1.5">
+                <div id="preview-mask-circle" class="h-16 w-16 rounded-full overflow-hidden border border-white/15 shadow-md"></div>
+                <span class="text-[10px] font-bold text-muted">Circle<br/>Mask</span>
+              </div>
+            </div>
+
+            <!-- 4 Working One-Click Download Buttons -->
+            <div class="grid grid-cols-1 gap-2 pt-1">
+              <button id="dl-playstore" type="button" class="flex items-center justify-between rounded-xl bg-[#B7F531] px-3.5 py-2.5 text-xs font-extrabold text-[#101B2D] active:scale-[0.98] transition">
+                <span>Play Store Icon (512×512 PNG)</span><span>⬇</span>
+              </button>
+              <button id="dl-adaptive" type="button" class="flex items-center justify-between rounded-xl surface-elevated px-3.5 py-2.5 text-xs font-extrabold active:scale-[0.98] transition">
+                <span>Adaptive Foreground (432×432 PNG)</span><span class="text-accent">⬇</span>
+              </button>
+              <button id="dl-pwa192" type="button" class="flex items-center justify-between rounded-xl surface-elevated px-3.5 py-2.5 text-xs font-extrabold active:scale-[0.98] transition">
+                <span>Home Screen Icon (192×192 PNG)</span><span class="text-accent">⬇</span>
+              </button>
+              <button id="dl-svg" type="button" class="flex items-center justify-between rounded-xl surface-elevated px-3.5 py-2.5 text-xs font-extrabold active:scale-[0.98] transition">
+                <span>Vector Logo (SVG)</span><span class="text-accent">⬇</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Profile Frames -->
+          <div class="surface-card rounded-2xl p-4">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-muted mb-2.5">Profile Frames</h3>
+            <div id="frames-grid" class="grid grid-cols-4 gap-2 text-center"></div>
+          </div>
+
+          <!-- Badges Summary -->
+          <div class="surface-card rounded-2xl p-4">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-muted">Unlocked Badges</h3>
+              <span id="prof-badge-count" class="text-xs font-extrabold text-[#FF7A30]">0 / 8</span>
+            </div>
+            <div id="prof-badges-row" class="flex flex-wrap gap-2"></div>
+          </div>
+
+          <!-- Settings -->
+          <div class="surface-card rounded-2xl divide-y" style="border-color: var(--border-subtle);">
+            <div class="flex items-center justify-between px-4 py-3.5">
+              <span class="text-sm font-bold">Appearance</span>
+              <button id="btn-prof-theme" type="button" class="rounded-full surface-elevated px-3 py-1 text-xs font-extrabold">Dark Mode</button>
+            </div>
+            <div class="flex items-center justify-between px-4 py-3.5">
+              <span class="text-sm font-bold">Distance Unit</span>
+              <button id="btn-prof-unit" type="button" class="rounded-full surface-elevated px-3 py-1 text-xs font-extrabold">km</button>
+            </div>
+            <button id="btn-replay-intro" type="button" class="flex w-full items-center justify-between px-4 py-3.5 text-left">
+              <span class="text-sm font-bold">Replay Intro & Onboarding</span>
+              <span class="text-xs font-extrabold text-accent">Play →</span>
+            </button>
+          </div>
+
+          <button id="btn-signout" type="button" class="w-full rounded-full border border-red-400/40 bg-red-500/10 py-3 text-sm font-extrabold text-red-400 active:scale-95 transition">Sign Out</button>
+        </section>
+      </main>
+
+      <!-- 5-Tab Bottom Navigation Bar -->
+      <nav class="nav-bar-glass fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-30 grid grid-cols-5 px-2 py-2 pb-3 sm:absolute sm:bottom-0">
+        <button data-tab="home" type="button" class="nav-btn flex flex-col items-center gap-0.5 py-1 text-accent">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z"/></svg>
+          <span class="text-[10px] font-extrabold">Home</span>
+        </button>
+        <button data-tab="activity" type="button" class="nav-btn flex flex-col items-center gap-0.5 py-1 text-muted">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+          <span class="text-[10px] font-bold">Activity</span>
+        </button>
+        <button data-tab="progress" type="button" class="nav-btn flex flex-col items-center gap-0.5 py-1 text-muted">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/></svg>
+          <span class="text-[10px] font-bold">Progress</span>
+        </button>
+        <button data-tab="community" type="button" class="nav-btn flex flex-col items-center gap-0.5 py-1 text-muted">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-4a4 4 0 11-8 0 4 4 0 018 0zm6 4a3 3 0 100-6 3 3 0 000 6z"/></svg>
+          <span class="text-[10px] font-bold">Community</span>
+        </button>
+        <button data-tab="profile" type="button" class="nav-btn flex flex-col items-center gap-0.5 py-1 text-muted">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 12a4 4 0 100-8 4 4 0 000 8zm-7 9a7 7 0 0114 0"/></svg>
+          <span class="text-[10px] font-bold">Profile</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- MODALS -->
+    <div id="modal-save-workout" class="hidden absolute inset-0 z-50 flex items-center justify-center bg-black/75 p-5">
+      <div class="surface-card w-full rounded-3xl p-5 space-y-4">
+        <h3 class="text-lg font-black">Save Workout</h3>
+        <input id="save-wk-title" type="text" placeholder="Morning Run" class="w-full rounded-xl surface-elevated px-3.5 py-2.5 text-sm" />
+        <label class="flex items-center gap-2 text-xs font-bold"><input id="save-wk-share" type="checkbox" checked class="accent-[#B7F531]" /> Share to Community Feed</label>
+        <p id="save-wk-xp" class="text-xs font-extrabold text-accent"></p>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="btn-cancel-save" type="button" class="rounded-full surface-elevated py-2.5 text-xs font-extrabold">Discard</button>
+          <button id="btn-confirm-save" type="button" class="rounded-full bg-[#B7F531] py-2.5 text-xs font-extrabold text-[#101B2D]">Save & Earn XP</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="modal-route-replay" class="hidden absolute inset-0 z-50 flex items-center justify-center bg-black/80 p-5">
+      <div class="surface-card w-full rounded-3xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 id="replay-title" class="text-base font-black">Workout Route</h3>
+          <button id="btn-close-replay" type="button" class="rounded-full surface-elevated h-8 w-8 text-xs font-black">✕</button>
+        </div>
+        <div id="replay-map" class="h-56 w-full rounded-2xl overflow-hidden"></div>
+        <p id="replay-stats" class="text-xs font-bold text-muted text-center"></p>
+      </div>
+    </div>
+
+    <div id="modal-edit-goals" class="hidden absolute inset-0 z-50 flex items-center justify-center bg-black/75 p-5">
+      <div class="surface-card w-full rounded-3xl p-5 space-y-3">
+        <h3 class="text-lg font-black">Edit Profile & Goals</h3>
+        <div><label class="text-xs font-bold text-muted">Display Name</label><input id="edit-name" type="text" class="mt-1 w-full rounded-xl surface-elevated px-3.5 py-2.5 text-sm" /></div>
+        <div><label class="text-xs font-bold text-muted">Daily Step Goal</label><input id="edit-step-goal" type="number" min="1000" step="500" class="mt-1 w-full rounded-xl surface-elevated px-3.5 py-2.5 text-sm" /></div>
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+          <button id="btn-cancel-goals" type="button" class="rounded-full surface-elevated py-2.5 text-xs font-extrabold">Cancel</button>
+          <button id="btn-save-goals" type="button" class="rounded-full bg-[#B7F531] py-2.5 text-xs font-extrabold text-[#101B2D]">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="modal-add-challenge" class="hidden absolute inset-0 z-50 flex items-center justify-center bg-black/75 p-5">
+      <div class="surface-card w-full rounded-3xl p-5 space-y-3">
+        <h3 class="text-lg font-black">Add Personal Goal</h3>
+        <input id="new-chal-title" type="text" placeholder="e.g. Run 15 km this week" class="w-full rounded-xl surface-elevated px-3.5 py-2.5 text-sm" />
+        <input id="new-chal-target" type="number" min="1" placeholder="Target number" class="w-full rounded-xl surface-elevated px-3.5 py-2.5 text-sm" />
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+          <button id="btn-cancel-chal" type="button" class="rounded-full surface-elevated py-2.5 text-xs font-extrabold">Cancel</button>
+          <button id="btn-save-chal" type="button" class="rounded-full bg-[#B7F531] py-2.5 text-xs font-extrabold text-[#101B2D]">Add Goal</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="hidden fixed top-5 left-1/2 -translate-x-1/2 z-[60] rounded-full bg-[#B7F531] px-4 py-2 text-xs font-black text-[#101B2D] shadow-xl"></div>
+  </div>
+
+  <!-- ==================== OFFICIAL ICON GENERATOR + FIREBASE v10 MODULAR APP ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, GoogleAuthProvider, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    /* -------------------------------------------------------------------------
+       1. EXACT OFFICIAL PACE TRACK ICON GENERATOR (NO GPS PIN, NO TEXT)
+          - Background: solid very dark navy #040C1B
+          - 4 tapered horizontal Electric Lime (#B7F531) speed streaks on left
+          - Split overhead Electric Lime (#B7F531) curved arc (2 pieces)
+          - Dynamic white sprinting runner silhouette leaning right
+          - Generous ~15% safe padding inside 512x512 viewBox
+       ------------------------------------------------------------------------- */
+    function getPaceTrackIconSVG({ bg = true, rounded = false, size = 512 } = {}) {
+      const bgRect = bg
+        ? `<rect width="512" height="512" ${rounded ? 'rx="108"' : ''} fill="#040C1B"/>`
+        : "";
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="${size}" height="${size}">
+        ${bgRect}
+        <!-- Safe padding group: crisp athletic runner centered -->
+        <g transform="translate(256, 258) scale(0.84) translate(-256, -256)">
+          <!-- Split Overhead Electric Lime Motion Arc (2 separate tapered segments) -->
+          <path d="M236 88 C275 74, 316 74, 354 84 L344 102 C312 91, 276 90, 240 94 Z" fill="#B7F531"/>
+          <path d="M398 100 C422 114, 438 134, 446 158 L434 156 C424 137, 408 122, 390 112 Z" fill="#B7F531"/>
+
+          <!-- Exactly 4 Tapered Horizontal Electric Lime Speed Streaks (left -> right) -->
+          <!-- Streak 1 (top, shortest) -->
+          <path d="M138 190 C165 184, 198 180, 232 178 L224 198 C194 196, 165 194, 138 190 Z" fill="#B7F531"/>
+          <!-- Streak 2 (medium-long) -->
+          <path d="M84 228 C126 220, 178 214, 228 212 L218 234 C172 232, 126 232, 84 228 Z" fill="#B7F531"/>
+          <!-- Streak 3 (longest, extending farthest left) -->
+          <path d="M54 274 C106 264, 166 256, 220 254 L208 278 C158 276, 106 278, 54 274 Z" fill="#B7F531"/>
+          <!-- Streak 4 (short-medium, lower) -->
+          <path d="M82 320 C122 312, 168 306, 206 306 L196 326 C158 326, 118 326, 82 320 Z" fill="#B7F531"/>
+
+          <!-- Crisp Dynamic White Runner Silhouette (leaning forward right) -->
+          <!-- Smooth round head facing right -->
+          <path d="M358 100 C376 96, 394 106, 396 125 C398 138, 390 154, 378 158 C365 162, 352 152, 349 136 C346 118, 349 103, 358 100 Z" fill="#FFFFFF"/>
+          <!-- Body, Arms & Legs -->
+          <path d="M342 152
+                   L302 146
+                   C282 143, 266 148, 254 162
+                   L236 184
+                   C228 194, 228 206, 237 212
+                   C244 216, 254 212, 260 202
+                   L274 180
+                   L300 184
+                   L268 232
+                   C258 248, 248 264, 234 282
+                   L192 332
+                   L144 378
+                   L108 408
+                   C100 415, 106 426, 118 424
+                   L142 420
+                   L178 394
+                   L226 350
+                   L276 300
+                   L330 318
+                   L298 366
+                   L272 404
+                   C266 413, 274 424, 286 418
+                   L316 398
+                   L362 342
+                   C372 328, 372 308, 356 296
+                   L310 270
+                   L332 232
+                   L362 246
+                   C372 250, 384 246, 392 236
+                   L420 204
+                   C428 194, 424 180, 412 178
+                   C402 176, 394 184, 388 194
+                   L372 214
+                   L350 200
+                   L356 172
+                   C358 162, 352 154, 342 152 Z"
+                fill="#FFFFFF"/>
+        </g>
+      </svg>`;
+    }
+
+    // Helper: Render SVG to PNG DataURL on an offscreen canvas
+    function svgToPngDataUrl(svgString, width, height) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        const blob = new Blob([svgString], { type: "image/svg+xml;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, width, height);
+          URL.revokeObjectURL(url);
+          resolve(canvas.toDataURL("image/png"));
+        };
+        img.src = url;
+      });
+    }
+
+    function triggerDownload(url, filename) {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    // Mount Official Icon across all UI locations & generate Favicon / PWA Manifest
+    async function mountOfficialIcons() {
+      const squareSvg = getPaceTrackIconSVG({ bg: true, rounded: false, size: 512 });
+      const roundedSvg = getPaceTrackIconSVG({ bg: true, rounded: true, size: 512 });
+
+      // Inject inline SVGs directly into all UI slots
+      const slots = [
+        "splash-icon-wrap", "onboard-logo-icon", "entry-logo-icon",
+        "email-logo-icon", "hdr-logo-icon",
+        "preview-mask-square", "preview-mask-rounded", "preview-mask-circle"
+      ];
+      slots.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = squareSvg.replace(/width="512" height="512"/, 'class="w-full h-full block"');
+      });
+
+      // Favicon (SVG data URI)
+      document.getElementById("appFavicon").href = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(roundedSvg);
+
+      // Generate Apple Touch Icon (180x180) & PWA Manifest Icons (192x192, 512x512)
+      try {
+        const [png180, png192, png512] = await Promise.all([
+          svgToPngDataUrl(squareSvg, 180, 180),
+          svgToPngDataUrl(squareSvg, 192, 192),
+          svgToPngDataUrl(squareSvg, 512, 512)
+        ]);
+        document.getElementById("appleTouchIcon").href = png180;
+
+        const manifest = {
+          name: "Pace Track",
+          short_name: "Pace Track",
+          description: "Run • Walk • Live Better",
+          display: "standalone",
+          background_color: "#040C1B",
+          theme_color: "#101B2D",
+          icons: [
+            { src: png192, sizes: "192x192", type: "image/png", purpose: "any maskable" },
+            { src: png512, sizes: "512x512", type: "image/png", purpose: "any maskable" }
+          ]
+        };
+        const manifestBlob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
+        document.getElementById("pwaManifest").href = URL.createObjectURL(manifestBlob);
+      } catch (e) {
+        console.warn("PWA icon generation skipped:", e);
+      }
+    }
+    mountOfficialIcons();
+
+    // Wire 4 Play Store / Icon Download Buttons
+    document.getElementById("dl-playstore").onclick = async () => {
+      const url = await svgToPngDataUrl(getPaceTrackIconSVG({ bg: true, rounded: false, size: 512 }), 512, 512);
+      triggerDownload(url, "pace-track-playstore-512x512.png");
+      showToast("Downloaded Play Store Icon (512×512 PNG)");
+    };
+    document.getElementById("dl-adaptive").onclick = async () => {
+      const url = await svgToPngDataUrl(getPaceTrackIconSVG({ bg: false, rounded: false, size: 432 }), 432, 432);
+      triggerDownload(url, "pace-track-adaptive-foreground-432x432.png");
+      showToast("Downloaded Adaptive Foreground (432×432 PNG)");
+    };
+    document.getElementById("dl-pwa192").onclick = async () => {
+      const url = await svgToPngDataUrl(getPaceTrackIconSVG({ bg: true, rounded: false, size: 192 }), 192, 192);
+      triggerDownload(url, "pace-track-icon-192x192.png");
+      showToast("Downloaded Home Screen Icon (192×192 PNG)");
+    };
+    document.getElementById("dl-svg").onclick = () => {
+      const svg = getPaceTrackIconSVG({ bg: true, rounded: false, size: 512 });
+      const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      triggerDownload(url, "pace-track-logo.svg");
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast("Downloaded Vector Logo (SVG)");
+    };
+
+    /* -------------------------------------------------------------------------
+       2. FIREBASE v10 MODULAR INITIALIZATION
+       ------------------------------------------------------------------------- */
+    const firebaseConfig = {
+      apiKey: "AIzaSyDl1hXPjSM6elZGXL5X6XPK6I2BEvFTAy0",
+      authDomain: "pace-track.firebaseapp.com",
+      projectId: "pace-track",
+      storageBucket: "pace-track.firebasestorage.app",
+      messagingSenderId: "818010318327",
+      appId: "1:818010318327:web:5c27f906e135118635baf2"
+    };
+
+    let auth = null, db = null;
+    try {
+      const fbApp = initializeApp(firebaseConfig);
+      auth = getAuth(fbApp);
+      db = getFirestore(fbApp);
+    } catch (e) {
+      console.warn("Firebase running in local fallback mode:", e);
+    }
+
+    /* -------------------------------------------------------------------------
+       3. APP STATE & HELPERS
+       ------------------------------------------------------------------------- */
+    const STORE_KEY = "pace_track_v4_state";
+    const ONBOARD_KEY = "pace_track_onboarded";
+    const THEME_KEY = "pace_track_theme";
+
+    const DEFAULT_BADGES = [
+      { id: "first_step", icon: "👟", name: "First Step", desc: "Log 250+ steps", unlocked: false },
+      { id: "first_5k", icon: "🏅", name: "First 5 km", desc: "Run/walk 5 km", unlocked: false },
+      { id: "total_100k", icon: "🏆", name: "100 km Club", desc: "100 km total", unlocked: false },
+      { id: "streak_10", icon: "🔥", name: "10-Day Streak", desc: "10 active days", unlocked: false },
+      { id: "speedster", icon: "⚡", name: "Speedster", desc: "Sub-6:00 /km", unlocked: false },
+      { id: "early_bird", icon: "🌅", name: "Early Bird", desc: "Start a workout", unlocked: false },
+      { id: "community_star", icon: "⭐", name: "Community Star", desc: "Give Kudos", unlocked: false },
+      { id: "step_crusher", icon: "💪", name: "Step Crusher", desc: "10,000 daily steps", unlocked: false }
+    ];
+    const FRAMES = [
+      { id: "frame-bronze", label: "Bronze", minLv: 1, swatch: "#CD7F32" },
+      { id: "frame-lime", label: "Lime Glow", minLv: 1, swatch: "#B7F531" },
+      { id: "frame-orange", label: "Flame", minLv: 3, swatch: "#FF7A30" },
+      { id: "frame-gold", label: "Gold", minLv: 5, swatch: "#FFD700" }
+    ];
+    const LEVEL_TITLES = ["Rookie Strider", "Steady Pacer", "Trail Blazer", "Road Warrior", "Pace Legend"];
+
+    function createDefaultState() {
+      return {
+        user: { uid: "guest", name: "Athlete", email: "guest@pacetrack.app", isGuest: true },
+        unit: "km", dailyStepGoal: 10000, todaySteps: 2450, bestDailySteps: 6200, streak: 3, xp: 120, frame: "frame-lime",
+        weeklySteps: [4200, 6800, 5100, 8900, 6200, 7400, 2450],
+        weeklyDist: [2.1, 4.5, 3.0, 6.2, 4.0, 5.1, 1.8],
+        workouts: [{ id: "wk1", title: "Evening Lekki Jog", sport: "Run", distanceKm: 4.2, durationSec: 1620, pace: "6:25", xp: 65, date: "Yesterday", coords: [[6.4474, 3.4723], [6.4501, 3.4755], [6.4530, 3.4790]] }],
+        challenges: [
+          { id: "c1", title: "Walk 50,000 steps this week", target: 50000, current: 41050, reward: 150 },
+          { id: "c2", title: "Run 10 km total", target: 10, current: 4.2, reward: 120 },
+          { id: "c3", title: "Active 5 days this week", target: 5, current: 3, reward: 100 }
+        ],
+        badges: JSON.parse(JSON.stringify(DEFAULT_BADGES)),
+        feed: [
+          { id: "f1", name: "Tunde A.", sport: "Run", title: "Sunrise Ikoyi Bridge 5K", dist: 5.1, time: "28:14", kudos: 14, liked: false, comments: ["Solid pace!"] },
+          { id: "f2", name: "Amaka O.", sport: "Walk", title: "Evening Step Streak", dist: 3.4, time: "39:00", kudos: 9, liked: false, comments: [] }
+        ],
+        groups: [
+          { id: "g1", name: "Lagos 500K Club Run", members: 142, target: 500, progress: 318, joined: true },
+          { id: "g2", name: "1M Step Team Sprint", members: 89, target: 1000000, progress: 642000, joined: false }
+        ],
+        friends: [
+          { id: "u1", name: "Tunde A.", stat: "38.4 km/wk", following: true },
+          { id: "u2", name: "Amaka O.", stat: "54,200 steps/wk", following: true },
+          { id: "u3", name: "Chidi E.", stat: "29.0 km/wk", following: false }
+        ]
+      };
+    }
+
+    let state = (() => {
+      try { const r = localStorage.getItem(STORE_KEY); if (r) return { ...createDefaultState(), ...JSON.parse(r) }; } catch (e) {}
+      return createDefaultState();
+    })();
+    let currentSlide = 0, authMode = "login", progressChart = null, chartMetric = "steps", lbMetric = "distance";
+    let liveMap = null, livePolyline = null, replayMap = null, selectedSport = "Run", demoMode = false;
+    let trackCoords = [], trackDistKm = 0, trackSec = 0, timerInt = null, demoInt = null, geoWatchId = null, pedometerActive = false, lastAccelTime = 0, paused = false;
+
+    function saveState() {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+      if (db && state.user && !state.user.isGuest) {
+        setDoc(doc(db, "users", state.user.uid), { name: state.user.name, todaySteps: state.todaySteps, xp: state.xp, streak: state.streak, updatedAt: Date.now() }, { merge: true }).catch(() => {});
+      }
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg; el.classList.remove("hidden");
+      clearTimeout(window._tt); window._tt = setTimeout(() => el.classList.add("hidden"), 2500);
+    }
+
+    function applyTheme(theme) {
+      document.documentElement.setAttribute("data-theme", theme);
+      localStorage.setItem(THEME_KEY, theme);
+      const isDark = theme === "dark";
+      document.getElementById("btn-theme-toggle").textContent = isDark ? "🌙" : "☀️";
+      document.getElementById("btn-prof-theme").textContent = isDark ? "Dark Mode" : "Light Mode";
+      if (progressChart) renderChart();
+    }
+    applyTheme(localStorage.getItem(THEME_KEY) || "dark");
+    const toggleTheme = () => applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+    document.getElementById("btn-theme-toggle").onclick = toggleTheme;
+    document.getElementById("btn-prof-theme").onclick = toggleTheme;
+
+    /* -------------------------------------------------------------------------
+       4. NAVIGATION & AUTH FLOW
+       ------------------------------------------------------------------------- */
+    const views = ["view-splash", "view-onboarding", "view-auth-entry", "view-auth-email", "view-main"];
+    function showView(id) {
+      views.forEach(v => document.getElementById(v).classList.toggle("hidden", v !== id));
+      if (id === "view-main") { renderAll(); setTimeout(() => liveMap && liveMap.invalidateSize(), 150); }
+    }
+
+    let splashDone = false;
+    function finishSplash() {
+      if (splashDone) return; splashDone = true;
+      const s = document.getElementById("view-splash"); s.style.opacity = "0";
+      setTimeout(() => {
+        s.classList.add("hidden"); s.style.opacity = "1";
+        if (localStorage.getItem("pt_guest_active") === "1" || (auth && auth.currentUser)) showView("view-main");
+        else if (!localStorage.getItem(ONBOARD_KEY)) { goToSlide(0); showView("view-onboarding"); }
+        else showView("view-auth-entry");
+      }, 300);
+    }
+    const splashTimer = setTimeout(finishSplash, 1800);
+    document.getElementById("view-splash").onclick = () => { clearTimeout(splashTimer); finishSplash(); };
+
+    function goToSlide(i) {
+      currentSlide = Math.max(0, Math.min(2, i));
+      document.getElementById("onboard-track").style.transform = `translateX(-${currentSlide * 33.3333}%)`;
+      document.getElementById("onboard-btn-label").textContent = currentSlide === 2 ? "Start Your Journey" : "Next";
+      document.querySelectorAll(".onboard-dot").forEach((d, idx) => {
+        d.className = idx === currentSlide ? "onboard-dot h-2 w-6 rounded-full bg-[#B7F531] transition-all" : "onboard-dot h-2 w-2 rounded-full bg-[#8792A2]/60 transition-all";
+      });
+    }
+    document.getElementById("btn-onboard-next").onclick = () => { if (currentSlide < 2) goToSlide(currentSlide + 1); else { localStorage.setItem(ONBOARD_KEY, "1"); showView("view-auth-entry"); } };
+    document.getElementById("btn-onboard-skip").onclick = () => { localStorage.setItem(ONBOARD_KEY, "1"); showView("view-auth-entry"); };
+    document.getElementById("btn-onboard-login").onclick = () => { localStorage.setItem(ONBOARD_KEY, "1"); openEmailAuth("login"); };
+    document.querySelectorAll(".onboard-dot").forEach(d => d.onclick = () => goToSlide(Number(d.dataset.slide)));
+
+    function openEmailAuth(mode) {
+      authMode = mode;
+      const isLogin = mode === "login";
+      document.getElementById("auth-form-title").textContent = isLogin ? "Welcome Back" : "Create Account";
+      document.getElementById("field-fullname-wrap").classList.toggle("hidden", isLogin);
+      document.getElementById("btn-auth-submit").textContent = isLogin ? "Log In" : "Create Account";
+      document.getElementById("tab-mode-login").className = isLogin ? "rounded-xl bg-[#B7F531] py-2.5 text-xs font-extrabold text-[#101B2D]" : "rounded-xl py-2.5 text-xs font-extrabold text-[#8792A2]";
+      document.getElementById("tab-mode-signup").className = !isLogin ? "rounded-xl bg-[#B7F531] py-2.5 text-xs font-extrabold text-[#101B2D]" : "rounded-xl py-2.5 text-xs font-extrabold text-[#8792A2]";
+      document.getElementById("auth-error-msg").classList.add("hidden");
+      showView("view-auth-email");
+    }
+    document.getElementById("btn-entry-email-signup").onclick = () => openEmailAuth("signup");
+    document.getElementById("btn-entry-login").onclick = () => openEmailAuth("login");
+    document.getElementById("btn-email-back").onclick = () => showView("view-auth-entry");
+    document.getElementById("tab-mode-login").onclick = () => openEmailAuth("login");
+    document.getElementById("tab-mode-signup").onclick = () => openEmailAuth("signup");
+
+    document.getElementById("btn-toggle-pw").onclick = () => {
+      const pw = document.getElementById("input-password");
+      const show = pw.type === "password";
+      pw.type = show ? "text" : "password";
+      document.getElementById("icon-eye-open").classList.toggle("hidden", show);
+      document.getElementById("icon-eye-closed").classList.toggle("hidden", !show);
+    };
+
+    document.getElementById("btn-guest-mode").onclick = () => {
+      state.user = { uid: "guest", name: "Athlete", email: "guest@pacetrack.app", isGuest: true };
+      localStorage.setItem("pt_guest_active", "1"); saveState(); showToast("Previewing as Guest"); showView("view-main");
+    };
+
+    document.getElementById("btn-google-signin").onclick = async () => {
+      const n = document.getElementById("entry-notice"); n.classList.add("hidden");
+      try {
+        const res = await signInWithPopup(auth, new GoogleAuthProvider());
+        state.user = { uid: res.user.uid, name: res.user.displayName || "Athlete", email: res.user.email || "", isGuest: false };
+        localStorage.removeItem("pt_guest_active"); saveState(); showToast("Signed in with Google!"); showView("view-main");
+      } catch (err) {
+        n.textContent = "Google Sign-In blocked in preview iframe or disabled in Firebase. Use Email Sign-Up or 'Preview app as Guest'.";
+        n.classList.remove("hidden");
+      }
+    };
+
+    document.getElementById("auth-email-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById("auth-error-msg"); errBox.classList.add("hidden");
+      const name = document.getElementById("input-fullname").value.trim() || "Athlete";
+      const email = document.getElementById("input-email").value.trim();
+      const pw = document.getElementById("input-password").value;
+      try {
+        const res = authMode === "signup"
+          ? await createUserWithEmailAndPassword(auth, email, pw)
+          : await signInWithEmailAndPassword(auth, email, pw);
+        if (authMode === "signup") await updateProfile(res.user, { displayName: name });
+        state.user = { uid: res.user.uid, name: res.user.displayName || name, email: res.user.email, isGuest: false };
+        localStorage.removeItem("pt_guest_active"); saveState(); showToast(authMode === "signup" ? "Account created!" : "Welcome back!"); showView("view-main");
+      } catch (err) {
+        errBox.textContent = err.message || "Authentication failed."; errBox.classList.remove("hidden");
+      }
+    };
+
+    document.getElementById("btn-signout").onclick = async () => {
+      try { if (auth && auth.currentUser) await signOut(auth); } catch (e) {}
+      localStorage.removeItem("pt_guest_active"); showView("view-auth-entry");
+    };
+    document.getElementById("btn-replay-intro").onclick = () => {
+      splashDone = false; localStorage.removeItem(ONBOARD_KEY); showView("view-splash"); setTimeout(finishSplash, 1800);
+    };
+
+    /* -------------------------------------------------------------------------
+       5. RENDERING, GAMIFICATION, GPS, CHARTS & SOCIAL
+       ------------------------------------------------------------------------- */
+    const fmtDist = km => state.unit === "mi" ? (km * 0.621371).toFixed(2) : km.toFixed(2);
+    const getLevel = () => { const lv = Math.floor(state.xp / 200) + 1; return { lv, curXp: state.xp % 200, nextXp: 200, title: LEVEL_TITLES[Math.min(lv - 1, LEVEL_TITLES.length - 1)] }; };
+
+    function renderAll() {
+      const { lv, curXp, nextXp, title } = getLevel();
+      const initials = (state.user.name || "PT").split(" ").map(p => p[0]).join("").slice(0, 2).toUpperCase();
+      document.getElementById("hdr-streak").innerHTML = `🔥 <span>${state.streak}</span>`;
+      document.getElementById("hdr-level").textContent = `Lv.${lv}`;
+      document.getElementById("sync-banner").classList.toggle("hidden", !state.user.isGuest);
+      if (state.user.isGuest) document.getElementById("sync-banner").textContent = "Guest Preview Mode — saved locally on this device";
+
+      document.getElementById("home-greeting").textContent = `Hey, ${state.user.name.split(" ")[0]}! 👋`;
+      document.getElementById("home-date-label").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+      document.getElementById("btn-home-avatar").textContent = initials;
+      document.getElementById("btn-home-avatar").className = `flex h-11 w-11 items-center justify-center rounded-full bg-[#1D2D47] font-black text-sm text-[#B7F531] ${state.frame}`;
+      document.getElementById("home-lv-badge").textContent = `LEVEL ${lv}`;
+      document.getElementById("home-lv-title").textContent = title;
+      document.getElementById("home-xp-cur").textContent = curXp;
+      document.getElementById("home-xp-next").textContent = nextXp;
+      document.getElementById("home-xp-bar").style.width = `${Math.min(100, (curXp / nextXp) * 100)}%`;
+
+      document.getElementById("home-steps-val").textContent = state.todaySteps.toLocaleString();
+      document.getElementById("home-steps-goal").textContent = state.dailyStepGoal.toLocaleString();
+      document.getElementById("home-step-dist").textContent = `${fmtDist(state.todaySteps * 0.00076)} ${state.unit}`;
+      document.getElementById("home-step-cal").textContent = `${Math.round(state.todaySteps * 0.04)} kcal`;
+      document.getElementById("home-streak-val").textContent = `${state.streak} day${state.streak === 1 ? "" : "s"}`;
+      document.getElementById("steps-ring-circle").style.strokeDashoffset = (477.5 * (1 - Math.min(1, state.todaySteps / state.dailyStepGoal))).toFixed(1);
+      document.querySelectorAll(".unit-label").forEach(el => el.textContent = state.unit);
+      document.getElementById("btn-prof-unit").textContent = state.unit;
+
+      renderHistory(); renderProgress(); renderCommunity(); renderProfile(lv, title, initials);
+    }
+
+    function addSteps(n) {
+      state.todaySteps += n; state.weeklySteps[6] = state.todaySteps;
+      if (state.todaySteps > state.bestDailySteps) state.bestDailySteps = state.todaySteps;
+      state.xp += Math.max(1, Math.round(n / 50));
+      if (state.todaySteps >= 250) { const b = state.badges.find(x => x.id === "first_step"); if (b && !b.unlocked) { b.unlocked = true; showToast("Badge Unlocked: First Step!"); } }
+      saveState(); renderAll();
+    }
+    document.getElementById("btn-test-steps").onclick = () => { addSteps(250); showToast("+250 steps added! (+5 XP)"); };
+    document.getElementById("btn-pedometer").onclick = () => {
+      const btn = document.getElementById("btn-pedometer");
+      if (pedometerActive) { pedometerActive = false; btn.textContent = "📱 Start Pedometer"; window.removeEventListener("devicemotion", onMotion); return; }
+      if (!window.DeviceMotionEvent) { showToast("Use +250 Steps Test on desktop"); return; }
+      pedometerActive = true; btn.textContent = "⏹ Stop Pedometer"; window.addEventListener("devicemotion", onMotion); showToast("Pedometer active!");
+    };
+    function onMotion(e) {
+      const a = e.accelerationIncludingGravity; if (!a) return;
+      const mag = Math.sqrt((a.x || 0) ** 2 + (a.y || 0) ** 2 + (a.z || 0) ** 2);
+      if (mag > 12.8 && Date.now() - lastAccelTime > 380) { lastAccelTime = Date.now(); addSteps(1); }
+    }
+
+    function switchTab(t) {
+      ["home", "activity", "progress", "community", "profile"].forEach(x => document.getElementById(`tab-${x}`).classList.toggle("hidden", x !== t));
+      document.querySelectorAll(".nav-btn").forEach(b => { b.classList.toggle("text-accent", b.dataset.tab === t); b.classList.toggle("text-muted", b.dataset.tab !== t); });
+      if (t === "activity") { initLiveMap(); setTimeout(() => liveMap && liveMap.invalidateSize(), 120); }
+      if (t === "progress") renderChart();
+    }
+    document.querySelectorAll(".nav-btn").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+    document.getElementById("btn-home-avatar").onclick = () => switchTab("profile");
+    document.querySelectorAll(".quick-start-btn").forEach(b => b.onclick = () => { selectedSport = b.dataset.quickSport; switchTab("activity"); });
+    document.querySelectorAll(".sport-pill").forEach(b => b.onclick = () => {
+      selectedSport = b.dataset.sport;
+      document.querySelectorAll(".sport-pill").forEach(p => p.className = p.dataset.sport === selectedSport ? "sport-pill rounded-full bg-[#B7F531] px-3 py-1.5 text-xs font-extrabold text-[#101B2D]" : "sport-pill rounded-full surface-elevated px-3 py-1.5 text-xs font-bold text-muted");
+    });
+
+    document.getElementById("act-sub-track").onclick = () => { document.getElementById("act-panel-track").classList.remove("hidden"); document.getElementById("act-panel-history").classList.add("hidden"); document.getElementById("act-sub-track").className = "rounded-xl bg-[#B7F531] py-2 text-xs font-extrabold text-[#101B2D]"; document.getElementById("act-sub-history").className = "rounded-xl py-2 text-xs font-extrabold text-muted"; };
+    document.getElementById("act-sub-history").onclick = () => { document.getElementById("act-panel-track").classList.add("hidden"); document.getElementById("act-panel-history").classList.remove("hidden"); document.getElementById("act-sub-history").className = "rounded-xl bg-[#B7F531] py-2 text-xs font-extrabold text-[#101B2D]"; document.getElementById("act-sub-track").className = "rounded-xl py-2 text-xs font-extrabold text-muted"; };
+
+    function initLiveMap() {
+      if (liveMap) return;
+      liveMap = L.map("live-map", { zoomControl: false }).setView([6.4531, 3.3958], 14);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(liveMap);
+      livePolyline = L.polyline([], { color: "#B7F531", weight: 5 }).addTo(liveMap);
+    }
+    document.getElementById("btn-demo-toggle").onclick = () => {
+      demoMode = !demoMode;
+      const b = document.getElementById("btn-demo-toggle");
+      b.textContent = demoMode ? "Demo: On" : "Demo: Off";
+      b.className = demoMode ? "rounded-full bg-[#FF7A30] px-3 py-1.5 text-[11px] font-extrabold text-white" : "rounded-full surface-elevated px-3 py-1.5 text-[11px] font-bold text-muted";
+    };
+    function haversine(a, b) {
+      const R = 6371, r = x => x * Math.PI / 180;
+      const dLat = r(b[0] - a[0]), dLng = r(b[1] - a[1]);
+      return 2 * R * Math.asin(Math.sqrt(Math.sin(dLat / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLng / 2) ** 2));
+    }
+    function updateLiveUI() {
+      document.getElementById("live-time").textContent = `${String(Math.floor(trackSec / 60)).padStart(2, "0")}:${String(trackSec % 60).padStart(2, "0")}`;
+      document.getElementById("live-dist").innerHTML = `${fmtDist(trackDistKm)} <span class="text-xs font-bold text-muted">${state.unit}</span>`;
+      const p = trackDistKm > 0.02 ? trackSec / trackDistKm : 0;
+      document.getElementById("live-pace").innerHTML = `${Math.floor(p / 60)}:${String(Math.floor(p % 60)).padStart(2, "0")} <span class="text-[10px] font-bold text-muted">/${state.unit}</span>`;
+      document.getElementById("live-cal").innerHTML = `${Math.round(trackDistKm * 62)} <span class="text-[10px] font-bold text-muted">kcal</span>`;
+    }
+    document.getElementById("btn-trk-start").onclick = () => {
+      initLiveMap(); paused = false; trackCoords = []; trackDistKm = 0; trackSec = 0; livePolyline.setLatLngs([]);
+      document.getElementById("btn-trk-start").classList.add("hidden"); document.getElementById("btn-trk-pause").classList.remove("hidden"); document.getElementById("btn-trk-finish").classList.remove("hidden");
+      timerInt = setInterval(() => { if (!paused) { trackSec++; updateLiveUI(); } }, 1000);
+      if (demoMode) {
+        let lat = 6.4531, lng = 3.3958; trackCoords.push([lat, lng]);
+        demoInt = setInterval(() => {
+          if (paused) return; lat += 0.00028; lng += 0.0002;
+          const pt = [lat, lng]; trackDistKm += haversine(trackCoords[trackCoords.length - 1], pt);
+          trackCoords.push(pt); livePolyline.setLatLngs(trackCoords); liveMap.panTo(pt); updateLiveUI();
+        }, 1400);
+      } else if (navigator.geolocation) {
+        geoWatchId = navigator.geolocation.watchPosition(pos => {
+          if (paused) return; const pt = [pos.coords.latitude, pos.coords.longitude];
+          if (trackCoords.length) trackDistKm += haversine(trackCoords[trackCoords.length - 1], pt);
+          trackCoords.push(pt); livePolyline.setLatLngs(trackCoords); liveMap.panTo(pt); updateLiveUI();
+        }, () => showToast("Enable GPS or toggle Demo Mode"), { enableHighAccuracy: true });
+      }
+    };
+    document.getElementById("btn-trk-pause").onclick = () => { paused = true; document.getElementById("btn-trk-pause").classList.add("hidden"); document.getElementById("btn-trk-resume").classList.remove("hidden"); };
+    document.getElementById("btn-trk-resume").onclick = () => { paused = false; document.getElementById("btn-trk-resume").classList.add("hidden"); document.getElementById("btn-trk-pause").classList.remove("hidden"); };
+    document.getElementById("btn-trk-finish").onclick = () => {
+      clearInterval(timerInt); clearInterval(demoInt); if (geoWatchId !== null) navigator.geolocation.clearWatch(geoWatchId);
+      document.getElementById("btn-trk-start").classList.remove("hidden"); document.getElementById("btn-trk-pause").classList.add("hidden"); document.getElementById("btn-trk-resume").classList.add("hidden"); document.getElementById("btn-trk-finish").classList.add("hidden");
+      const xp = Math.max(20, Math.round(trackDistKm * 20 + trackSec / 30));
+      document.getElementById("save-wk-title").value = `${selectedSport} Session`;
+      document.getElementById("save-wk-xp").textContent = `You'll earn +${xp} XP!`;
+      document.getElementById("modal-save-workout").classList.remove("hidden");
+    };
+    document.getElementById("btn-cancel-save").onclick = () => document.getElementById("modal-save-workout").classList.add("hidden");
+    document.getElementById("btn-confirm-save").onclick = () => {
+      const xp = Math.max(20, Math.round(trackDistKm * 20 + trackSec / 30));
+      state.workouts.unshift({ id: "wk_" + Date.now(), title: document.getElementById("save-wk-title").value || `${selectedSport} Session`, sport: selectedSport, distanceKm: Number(trackDistKm.toFixed(2)), durationSec: trackSec, pace: document.getElementById("live-pace").textContent.split(" ")[0], xp, date: "Just now", coords: trackCoords });
+      state.xp += xp; saveState(); document.getElementById("modal-save-workout").classList.add("hidden"); showToast(`Workout saved! +${xp} XP`); renderAll();
+    };
+
+    function renderHistory() {
+      const el = document.getElementById("history-list");
+      el.innerHTML = state.workouts.map(w => `<button data-wk="${w.id}" type="button" class="wk-card surface-card w-full rounded-2xl p-3.5 flex items-center justify-between text-left"><div><span class="rounded-full bg-[#B7F531]/15 px-2 py-0.5 text-[10px] font-extrabold text-accent">${w.sport}</span><p class="text-sm font-black mt-1">${w.title}</p><p class="text-[11px] text-muted">${w.date}</p></div><div class="text-right"><p class="text-base font-black">${fmtDist(w.distanceKm)} ${state.unit}</p><p class="text-[11px] font-extrabold text-[#FF7A30]">+${w.xp} XP</p></div></button>`).join("");
+      el.querySelectorAll(".wk-card").forEach(c => c.onclick = () => {
+        const wk = state.workouts.find(x => x.id === c.dataset.wk); if (!wk) return;
+        document.getElementById("replay-title").textContent = wk.title;
+        document.getElementById("replay-stats").textContent = `${fmtDist(wk.distanceKm)} ${state.unit} • ${wk.pace} /${state.unit}`;
+        document.getElementById("modal-route-replay").classList.remove("hidden");
+        setTimeout(() => { if (replayMap) replayMap.remove(); replayMap = L.map("replay-map", { zoomControl: false }).setView(wk.coords[0] || [6.45, 3.4], 14); L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(replayMap); if (wk.coords.length) { const l = L.polyline(wk.coords, { color: "#B7F531", weight: 5 }).addTo(replayMap); replayMap.fitBounds(l.getBounds(), { padding: [16, 16] }); } }, 120);
+      });
+    }
+    document.getElementById("btn-close-replay").onclick = () => document.getElementById("modal-route-replay").classList.add("hidden");
+
+    function renderProgress() {
+      const longest = state.workouts.reduce((m, w) => Math.max(m, w.distanceKm), 0);
+      const total = state.workouts.reduce((s, w) => s + w.distanceKm, 0);
+      document.getElementById("pr-longest").textContent = `${fmtDist(longest)} ${state.unit}`;
+      document.getElementById("pr-steps").textContent = state.bestDailySteps.toLocaleString();
+      document.getElementById("pr-total").textContent = `${fmtDist(total)} ${state.unit}`;
+      document.getElementById("pr-pace").textContent = state.workouts[0]?.pace ? `${state.workouts[0].pace} /${state.unit}` : `--:-- /${state.unit}`;
+      document.getElementById("challenges-list").innerHTML = state.challenges.map(c => { const p = Math.min(100, Math.round((c.current / c.target) * 100)); return `<div class="surface-card rounded-2xl p-3.5"><div class="flex justify-between"><p class="text-xs font-black">${c.title}</p><span class="text-[11px] font-extrabold text-[#FF7A30]">+${c.reward} XP</span></div><div class="mt-2 h-2 rounded-full bg-black/20 overflow-hidden"><div class="h-full bg-[#B7F531]" style="width:${p}%"></div></div></div>`; }).join("");
+      document.getElementById("badges-grid").innerHTML = state.badges.map(b => `<div class="surface-card rounded-2xl p-3 flex items-center gap-2.5 ${b.unlocked ? "border-[#B7F531]/50" : "opacity-45 grayscale"}"><span class="text-2xl">${b.icon}</span><div><p class="text-xs font-black">${b.name}</p><p class="text-[10px] text-muted">${b.desc}</p></div></div>`).join("");
+    }
+    function renderChart() {
+      const ctx = document.getElementById("progress-chart").getContext("2d");
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      if (progressChart) progressChart.destroy();
+      progressChart = new Chart(ctx, { type: "bar", data: { labels: ["M", "T", "W", "T", "F", "S", "S"], datasets: [{ data: chartMetric === "steps" ? state.weeklySteps : state.weeklyDist, backgroundColor: chartMetric === "steps" ? "#B7F531" : "#FF7A30", borderRadius: 8 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: isDark ? "#8792A2" : "#5E6A7D" }, grid: { display: false } }, y: { ticks: { color: isDark ? "#8792A2" : "#5E6A7D" } } } } });
+    }
+    document.getElementById("chart-btn-steps").onclick = () => { chartMetric = "steps"; renderChart(); };
+    document.getElementById("chart-btn-dist").onclick = () => { chartMetric = "dist"; renderChart(); };
+    document.getElementById("btn-add-challenge").onclick = () => document.getElementById("modal-add-challenge").classList.remove("hidden");
+    document.getElementById("btn-cancel-chal").onclick = () => document.getElementById("modal-add-challenge").classList.add("hidden");
+    document.getElementById("btn-save-chal").onclick = () => { const t = document.getElementById("new-chal-title").value.trim(); if (!t) return; state.challenges.unshift({ id: "c_" + Date.now(), title: t, target: Number(document.getElementById("new-chal-target").value) || 10, current: 0, reward: 100 }); saveState(); renderProgress(); document.getElementById("modal-add-challenge").classList.add("hidden"); };
+
+    document.querySelectorAll(".com-tab").forEach(b => b.onclick = () => { const t = b.dataset.com; document.querySelectorAll(".com-tab").forEach(x => x.className = x.dataset.com === t ? "com-tab rounded-xl bg-[#B7F531] py-2 text-[11px] font-extrabold text-[#101B2D]" : "com-tab rounded-xl py-2 text-[11px] font-extrabold text-muted"); ["feed", "board", "groups", "friends"].forEach(p => document.getElementById(`com-panel-${p}`).classList.toggle("hidden", p !== t)); });
+    document.querySelectorAll(".lb-metric").forEach(b => b.onclick = () => { lbMetric = b.dataset.metric; renderCommunity(); });
+
+    function renderCommunity() {
+      const fEl = document.getElementById("com-panel-feed");
+      fEl.innerHTML = state.feed.map(p => `<div class="surface-card rounded-2xl p-4 space-y-2"><div class="flex justify-between"><span class="text-xs font-black">${p.name}</span><span class="rounded-full bg-[#B7F531]/15 px-2 py-0.5 text-[10px] font-extrabold text-accent">${p.sport}</span></div><p class="text-sm font-black">${p.title}</p><button data-like="${p.id}" type="button" class="btn-kudos text-xs font-extrabold ${p.liked ? "text-[#FF7A30]" : "text-muted"}">${p.liked ? "🧡" : "🤍"} ${p.kudos} Kudos</button></div>`).join("");
+      fEl.querySelectorAll(".btn-kudos").forEach(b => b.onclick = () => { const it = state.feed.find(x => x.id === b.dataset.like); if (it) { it.liked = !it.liked; it.kudos += it.liked ? 1 : -1; saveState(); renderCommunity(); } });
+
+      const rows = [{ name: "Tunde A.", distance: 38.4, steps: 54200, days: 6 }, { name: "Amaka O.", distance: 32.1, steps: 61800, days: 7 }, { name: `${state.user.name} (You)`, distance: state.workouts.reduce((s, w) => s + w.distanceKm, 0), steps: state.todaySteps, days: state.streak }].sort((a, b) => b[lbMetric] - a[lbMetric]);
+      document.getElementById("leaderboard-list").innerHTML = rows.map((r, i) => `<div class="surface-card rounded-2xl px-4 py-3 flex justify-between"><span class="text-sm font-bold"><b class="mr-2 ${i === 0 ? "text-[#FF7A30]" : "text-muted"}">#${i + 1}</b>${r.name}</span><span class="text-xs font-black text-accent">${lbMetric === "distance" ? fmtDist(r.distance) + " " + state.unit : lbMetric === "steps" ? r.steps.toLocaleString() : r.days + " days"}</span></div>`).join("");
+      document.getElementById("com-panel-groups").innerHTML = state.groups.map(g => `<div class="surface-card rounded-2xl p-4 flex justify-between items-center"><div><p class="text-sm font-black">${g.name}</p><p class="text-[11px] text-muted">${g.members} members</p></div><span class="rounded-full bg-[#B7F531]/15 px-3 py-1 text-[11px] font-extrabold text-accent">${g.joined ? "Joined" : "Join"}</span></div>`).join("");
+      document.getElementById("com-panel-friends").innerHTML = state.friends.map(f => `<div class="surface-card rounded-2xl px-4 py-3 flex justify-between"><div><p class="text-sm font-black">${f.name}</p><p class="text-[11px] text-muted">${f.stat}</p></div><span class="text-xs font-bold text-accent">${f.following ? "Following" : "Follow"}</span></div>`).join("");
+    }
+
+    function renderProfile(lv, title, initials) {
+      document.getElementById("prof-avatar").textContent = initials;
+      document.getElementById("prof-avatar").className = `flex h-20 w-20 items-center justify-center rounded-full bg-[#1D2D47] text-2xl font-black text-[#B7F531] ${state.frame}`;
+      document.getElementById("prof-name").textContent = state.user.name;
+      document.getElementById("prof-email").textContent = state.user.email;
+      document.getElementById("prof-level-pill").textContent = `Level ${lv} • ${title}`;
+      const un = state.badges.filter(b => b.unlocked);
+      document.getElementById("prof-badge-count").textContent = `${un.length} / ${state.badges.length}`;
+      document.getElementById("prof-badges-row").innerHTML = un.length ? un.map(b => `<span class="rounded-xl surface-elevated px-2.5 py-1 text-xs font-bold">${b.icon} ${b.name}</span>`).join("") : `<p class="text-xs text-muted">Complete workouts or add steps to unlock badges.</p>`;
+      document.getElementById("frames-grid").innerHTML = FRAMES.map(fr => `<button data-fr="${fr.id}" ${lv < fr.minLv ? "disabled" : ""} type="button" class="frame-btn rounded-xl surface-elevated p-2 flex flex-col items-center gap-1 ${state.frame === fr.id ? "ring-2 ring-[#B7F531]" : ""} ${lv < fr.minLv ? "opacity-40" : ""}"><span class="h-6 w-6 rounded-full" style="border:3px solid ${fr.swatch}"></span><span class="text-[9px] font-bold">${lv < fr.minLv ? "Lv." + fr.minLv : fr.label}</span></button>`).join("");
+      document.querySelectorAll(".frame-btn").forEach(b => b.onclick = () => { state.frame = b.dataset.fr; saveState(); renderAll(); });
+    }
+    document.getElementById("btn-prof-unit").onclick = () => { state.unit = state.unit === "km" ? "mi" : "km"; saveState(); renderAll(); };
+    document.getElementById("btn-edit-goals").onclick = () => { document.getElementById("edit-name").value = state.user.name; document.getElementById("edit-step-goal").value = state.dailyStepGoal; document.getElementById("modal-edit-goals").classList.remove("hidden"); };
+    document.getElementById("btn-cancel-goals").onclick = () => document.getElementById("modal-edit-goals").classList.add("hidden");
+    document.getElementById("btn-save-goals").onclick = () => { state.user.name = document.getElementById("edit-name").value.trim() || state.user.name; state.dailyStepGoal = Math.max(1000, Number(document.getElementById("edit-step-goal").value) || 10000); saveState(); renderAll(); document.getElementById("modal-edit-goals").classList.add("hidden"); showToast("Profile updated!"); };
+  </script>
+</body>
+</html>
